@@ -1,0 +1,403 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="{% url 'manifest' %}">
+<link rel="icon" href="{% static 'feed/icon.svg' %}">
+<link rel="apple-touch-icon" href="{% static 'feed/icon.svg' %}">
+<title>Django Swipe</title>
+<style>
+  :root { --bg:#0f1115; --card:#181b22; --fg:#e8eaf0; --mut:#8b93a7; --acc:#44b78b; --bad:#e5645c; --line:#272b36; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--fg);
+    font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; overscroll-behavior:none; }
+  #top { position:fixed; top:0; left:0; right:0; z-index:5; display:flex; gap:12px; align-items:center;
+    padding:calc(env(safe-area-inset-top) + 10px) 16px 10px; background:linear-gradient(var(--bg) 70%, transparent);
+    font-size:14px; color:var(--mut); }
+  #top b { color:var(--fg); }
+  #top .sp { flex:1; }
+  #bar { position:fixed; top:0; left:0; height:3px; background:var(--acc); width:0; z-index:6; transition:width .3s; }
+  button { font:inherit; color:inherit; cursor:pointer; }
+  .pill { background:var(--card); border:1px solid var(--line); border-radius:999px; padding:6px 14px; }
+  .pill:hover { border-color:var(--acc); }
+  #feed { height:100dvh; overflow-y:scroll; scroll-snap-type:y mandatory; scrollbar-width:none; }
+  #feed::-webkit-scrollbar { display:none; }
+  section.slide { height:100dvh; scroll-snap-align:start; scroll-snap-stop:always; display:flex;
+    align-items:center; justify-content:center; padding:64px 16px 24px; }
+  .card { width:100%; max-width:640px; max-height:100%; overflow-y:auto; background:var(--card);
+    border:1px solid var(--line); border-radius:20px; padding:22px; }
+  .tag { display:inline-block; font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:var(--acc); margin-bottom:8px; }
+  .tag.bug { color:var(--bad); } .tag.quiz { color:#7aa7ff; }
+  .deck { color:var(--mut); font-size:12px; float:right; }
+  h2 { margin:0 0 10px; font-size:22px; line-height:1.25; }
+  p.body { margin:0 0 12px; white-space:pre-wrap; }
+  pre { background:#0b0d11; border:1px solid var(--line); border-radius:12px; padding:12px; overflow-x:auto;
+    font:13px/1.5 ui-monospace,Menlo,Consolas,monospace; margin:0 0 14px; }
+  .choice { display:block; width:100%; text-align:left; background:#1f232d; border:1px solid var(--line);
+    border-radius:12px; padding:12px 14px; margin-bottom:8px; }
+  .choice:hover:not(:disabled) { border-color:var(--acc); }
+  .choice.right { background:#12392b; border-color:var(--acc); }
+  .choice.wrong { background:#3d1a18; border-color:var(--bad); }
+  .verdict { display:none; margin-top:12px; padding:12px 14px; border-radius:12px; font-weight:600; }
+  .verdict.show { display:block; animation:pop .25s ease-out; }
+  .verdict.ok { background:#12392b; color:#7be0b3; border:1px solid var(--acc); }
+  .verdict.no { background:#3d1a18; color:#ff9d96; border:1px solid var(--bad); }
+  .card.shake { animation:shake .35s; }
+  @keyframes pop { from { transform:scale(.96); opacity:0; } to { transform:none; opacity:1; } }
+  @keyframes shake { 25% { transform:translateX(-6px); } 75% { transform:translateX(6px); } }
+  .expl { display:none; margin-top:12px; padding-top:12px; border-top:1px dashed var(--line); color:#cfd3de; white-space:pre-wrap; }
+  .expl.show { display:block; }
+  .row { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+  .row button { flex:1; padding:11px; border-radius:12px; border:1px solid var(--line); background:#1f232d; }
+  .row button.go { background:var(--acc); color:#06231a; border-color:var(--acc); font-weight:600; }
+  .row .ask { flex:0 0 auto; }
+  .hint { color:var(--mut); font-size:13px; text-align:center; margin-top:14px; }
+  .center { text-align:center; color:var(--mut); }
+  .crumb { font-size:12px; color:var(--mut); margin-bottom:10px; display:flex; justify-content:space-between; gap:8px; }
+  .dots { display:flex; gap:4px; margin-bottom:12px; }
+  .dots i { flex:1; height:4px; border-radius:2px; background:var(--line); }
+  .dots i.on { background:var(--acc); }
+  .card.teach { border-left:4px solid var(--acc); }
+  .card.check { border-left:4px solid #7aa7ff; }
+  .card.done { text-align:center; padding:40px 22px; }
+  .card.done .big { font-size:54px; }
+  .card.done .next { margin-top:14px; color:var(--fg); font-weight:600; }
+  #outlineDrawer { max-height:85dvh; }
+  .ov { display:flex; gap:14px; align-items:center; }
+  .ov .pct { font-size:30px; font-weight:700; color:var(--acc); min-width:70px; }
+  .meter { height:8px; background:var(--line); border-radius:4px; overflow:hidden; flex:1; }
+  .meter i { display:block; height:100%; background:var(--acc); }
+  #olist { overflow-y:auto; display:flex; flex-direction:column; gap:8px; min-height:0; }
+  .lrow { display:block; width:100%; text-align:left; background:#1f232d; border:1px solid var(--line); border-radius:12px; padding:10px 14px; }
+  .lrow:hover { border-color:var(--acc); }
+  .lrow.cur { border-color:var(--acc); box-shadow:0 0 0 1px var(--acc) inset; }
+  .lrow .t { display:flex; justify-content:space-between; gap:8px; font-weight:600; }
+  .lrow .s { color:var(--mut); font-size:13px; margin:2px 0 6px; }
+  #nav { position:fixed; right:12px; bottom:calc(env(safe-area-inset-bottom) + 18px); z-index:8; display:flex; flex-direction:column; gap:8px; }
+  #nav button { width:42px; height:42px; border-radius:50%; background:var(--card); border:1px solid var(--line); font-size:16px; opacity:.85; }
+  #nav button:hover { border-color:var(--acc); opacity:1; }
+  .seg { display:flex; background:var(--card); border:1px solid var(--line); border-radius:999px; overflow:hidden; }
+  .seg button { background:none; border:0; padding:6px 12px; color:var(--mut); }
+  .seg button.on { background:var(--acc); color:#06231a; font-weight:600; }
+  /* drawers */
+  .drawer { position:fixed; left:0; right:0; bottom:0; z-index:20; background:#12151b; border-top:1px solid var(--line);
+    border-radius:20px 20px 0 0; padding:16px; max-height:75dvh; display:none; flex-direction:column; gap:10px;
+    padding-bottom:calc(env(safe-area-inset-bottom) + 16px); }
+  .drawer.open { display:flex; }
+  .drawer .in { max-width:640px; margin:0 auto; width:100%; display:flex; flex-direction:column; gap:10px; min-height:0; }
+  .drawer h3 { margin:0; font-size:16px; display:flex; justify-content:space-between; }
+  #answer { overflow-y:auto; white-space:pre-wrap; min-height:60px; background:#0b0d11; border:1px solid var(--line);
+    border-radius:12px; padding:12px; }
+  textarea,input[type=text] { width:100%; background:#0b0d11; color:var(--fg); border:1px solid var(--line);
+    border-radius:12px; padding:10px 12px; font:inherit; resize:vertical; }
+  .x { background:none; border:none; color:var(--mut); font-size:20px; }
+  #toast { position:fixed; left:50%; bottom:90px; transform:translateX(-50%); background:#222732; border:1px solid var(--line);
+    padding:8px 16px; border-radius:999px; z-index:30; display:none; font-size:14px; }
+</style>
+</head>
+<body>
+<div id="bar"></div>
+<div id="top">
+  <span>🔥 <b id="streak">0</b></span>
+  <span>⭐ <b id="xp">0</b> XP</span>
+  <span>Today <b id="today">0</b>/<span id="goal">20</span></span>
+  <span class="sp"></span>
+  <button class="pill" id="outBtn" title="Outline">📋 <span id="cur">Outline</span></button>
+  <div class="seg"><button id="mLearn" class="on">📖 Learn</button><button id="mReview">🔁 Review</button></div>
+  <button class="pill" id="addBtn">＋</button>
+</div>
+
+<div id="feed"></div>
+
+<div id="nav"><button id="up" title="Previous (↑)">▲</button><button id="down" title="Next (↓)">▼</button></div>
+
+<div class="drawer" id="outlineDrawer"><div class="in">
+  <h3><span>Your progress</span><button class="x" data-close="outlineDrawer">✕</button></h3>
+  <div class="ov"><div class="pct" id="opct">0%</div>
+    <div style="flex:1"><div class="meter"><i id="ometer" style="width:0"></i></div>
+    <div class="hint" style="text-align:left;margin:6px 0 0" id="osub"></div></div></div>
+  <div id="olist"></div>
+</div></div>
+
+<div class="drawer" id="askDrawer"><div class="in">
+  <h3><span id="askTitle">Ask Claude</span><button class="x" data-close="askDrawer">✕</button></h3>
+  <div id="answer">Ask anything about this card.</div>
+  <textarea id="q" rows="2" placeholder="e.g. Why does this raise NoReverseMatch?"></textarea>
+  <div class="row" style="margin:0"><button class="go" id="askGo">Ask</button></div>
+</div></div>
+
+<div class="drawer" id="addDrawer"><div class="in">
+  <h3><span>Add cards with AI</span><button class="x" data-close="addDrawer">✕</button></h3>
+  <textarea id="topic" rows="4" placeholder="A topic (&quot;Django middleware&quot;) or paste your notes…"></textarea>
+  <input type="text" id="deckName" placeholder="Deck name (default: My Notes)">
+  <div class="row" style="margin:0"><button class="go" id="genGo">Generate cards</button></div>
+  <div class="hint" id="genMsg"></div>
+</div></div>
+<div id="toast"></div>
+
+<script>
+const csrf = "{{ csrf_token }}";
+const $ = s => document.querySelector(s);
+const feed = $('#feed');
+const GOAL = 20;
+let loadedIds = [], loading = false, current = null, slideCount = 0;
+
+/* ---------- local progress (streak / xp) ---------- */
+const day = () => new Date().toLocaleDateString('en-CA');
+function getP() { return JSON.parse(localStorage.getItem('prog') || '{"xp":0,"streak":0,"last":"","today":0,"date":""}'); }
+function saveP(p) { localStorage.setItem('prog', JSON.stringify(p)); renderP(p); }
+function renderP(p = getP()) {
+  if (p.date !== day()) p.today = 0;
+  $('#xp').textContent = p.xp; $('#streak').textContent = p.streak;
+  $('#today').textContent = p.today; $('#goal').textContent = GOAL;
+  $('#bar').style.width = Math.min(100, p.today / GOAL * 100) + '%';
+}
+function bump(xp) {
+  const p = getP(), d = day();
+  if (p.date !== d) { p.today = 0; p.date = d; }
+  p.today++; p.xp += xp;
+  if (p.last !== d) {
+    const y = new Date(Date.now() - 864e5).toLocaleDateString('en-CA');
+    p.streak = (p.last === y) ? p.streak + 1 : 1; p.last = d;
+  }
+  saveP(p);
+  if (p.today === GOAL) toast('🎉 Daily goal reached!');
+}
+function toast(t) { const el = $('#toast'); el.textContent = t; el.style.display = 'block'; setTimeout(() => el.style.display = 'none', 2200); }
+
+/* ---------- API ---------- */
+async function api(url, body) {
+  const r = await fetch(url, body ? { method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':csrf}, body:JSON.stringify(body) } : {});
+  return r;
+}
+
+/* ---------- rendering (textContent only: no HTML injection) ---------- */
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+let mode = localStorage.getItem('mode') || 'learn';
+const tally = {};   // lesson order -> {right, total}
+
+function head(c) {
+  const wrap = document.createDocumentFragment();
+  if (c.lesson) {
+    const cr = el('div', 'crumb');
+    cr.append(el('span', null, `Lesson ${c.lesson.order} · ${c.lesson.title}`),
+              el('span', null, `${c.lesson.step}/${c.lesson.steps}`));
+    const dots = el('div', 'dots');
+    for (let i = 1; i <= c.lesson.steps; i++) dots.append(el('i', i <= c.lesson.step ? 'on' : ''));
+    wrap.append(cr, dots);
+  } else wrap.append(el('span', 'deck', c.deck));
+  wrap.append(el('div', 'tag ' + c.kind,
+    c.kind === 'bug' ? '🐞 Spot the bug' : c.kind === 'quiz' ? '✍️ Check yourself' : '📖 Learn'));
+  return wrap;
+}
+
+function buildDone(c) {
+  const sec = el('section', 'slide'), card = el('div', 'card done');
+  const t = tally[c.lesson.order] || { right: 0, total: 0 };
+  card.append(el('div', 'big', '🎉'),
+    el('h2', null, `Lesson ${c.lesson.order} complete!`),
+    el('p', 'body', c.lesson.title));
+  if (c.quiz_total) card.append(el('p', 'body', `Check questions: ${t.right}/${t.total || c.quiz_total} right first time`));
+  card.append(el('div', 'next', c.next ? `Up next: ${c.next} ↑` : 'That was the last lesson 🏁'));
+  card.append(el('div', 'hint', 'Swipe up to continue'));
+  sec.append(card); sec._done = true; sec._lesson = c.lesson;
+  return sec;
+}
+
+function buildSlide(c) {
+  if (c.kind === 'done') return buildDone(c);
+  const sec = el('section', 'slide'); sec.dataset.id = c.id; sec._card = c;
+  const inPath = !!c.lesson && mode === 'learn';
+  const card = el('div', 'card ' + (c.kind === 'quiz' ? 'check' : inPath ? 'teach' : ''));
+  card.append(head(c));
+  card.append(el('h2', null, c.title));
+  if (c.body) card.append(el('p', 'body', c.body));
+  if (c.code) card.append(el('pre', null, c.code));
+  const verdict = el('div', 'verdict');
+  const expl = el('div', 'expl', c.explanation);
+  let answered = false;
+
+  const finish = (ok) => {
+    if (answered) return; answered = true;
+    if (c.choices.length) {
+      verdict.textContent = ok ? '✅ Correct! +10 XP' : '❌ Not quite — the answer is: ' + c.choices[c.answer];
+      verdict.classList.add('show', ok ? 'ok' : 'no');
+      if (!ok) { card.classList.add('shake'); }
+      if (navigator.vibrate) navigator.vibrate(ok ? 20 : [40, 40, 40]);
+    }
+    expl.classList.add('show');
+    api('/api/review/', { card_id: c.id, correct: ok });
+    if (c.lesson && c.kind === 'quiz') {
+      const t = tally[c.lesson.order] = tally[c.lesson.order] || { right: 0, total: 0 };
+      t.total++; if (ok) t.right++;
+    }
+    bump(ok ? 10 : 3);
+    hint.textContent = 'Swipe up ↑ to continue';
+  };
+
+  if (c.choices.length) {
+    c.choices.forEach((txt, i) => {
+      const b = el('button', 'choice', txt);
+      b.onclick = () => {
+        if (answered) return;
+        card.querySelectorAll('.choice').forEach((x, j) => { x.disabled = true; if (j === c.answer) x.classList.add('right'); });
+        if (i !== c.answer) b.classList.add('wrong');
+        finish(i === c.answer);
+      };
+      card.append(b);
+    });
+  }
+  card.append(verdict, expl);
+
+  const row = el('div', 'row');
+  if (!c.choices.length && !inPath) {   // your own notes in Review mode: self-rate
+    const again = el('button', null, '↺ Again'), got = el('button', 'go', '✓ Got it');
+    const lock = ok => { finish(ok); again.disabled = got.disabled = true; };
+    again.onclick = () => lock(false); got.onclick = () => lock(true);
+    row.append(again, got);
+  }
+  const ask = el('button', 'ask', '💬 Ask'); ask.onclick = () => openAsk(c);
+  row.append(ask);
+  card.append(row);
+  const hint = el('div', 'hint', c.choices.length ? 'Pick an answer' : inPath ? 'Swipe up ↑ to continue' : 'Rate yourself, then swipe up ↑');
+  card.append(hint);
+  sec.append(card);
+  return sec;
+}
+
+function emptySlide(title, text) {
+  const s = el('section', 'slide'), c = el('div', 'card center');
+  c.append(el('h2', null, title), el('p', null, text)); s.append(c); feed.append(s);
+}
+
+let finishedShown = false, nextLesson = null;
+async function loadMore() {
+  if (loading) return; loading = true;
+  const m = mode;
+  const lp = (m === 'learn' && nextLesson) ? '&lesson=' + nextLesson : '';
+  const r = await api(`/api/cards/?mode=${m}&n=8${lp}&exclude=` + loadedIds.slice(-60).join(','));
+  const { cards, finished, lesson_order } = await r.json();
+  if (m !== mode) { loading = false; return; }   // mode switched meanwhile
+  if (m === 'learn' && lesson_order) nextLesson = lesson_order + 1;
+  cards.forEach(c => { if (c.id) loadedIds.push(c.id); feed.append(buildSlide(c)); slideCount++; });
+  if (!cards.length) {
+    if (m === 'learn' && finished && !finishedShown) { finishedShown = true;
+      emptySlide('🏁 Path complete', 'You finished every lesson. Use Review to lock it in, or ＋ to add your own cards.'); }
+    else if (m === 'review' && !slideCount) emptySlide('Nothing to review yet', 'Finish a lesson in Learn mode first.');
+    else if (m === 'review') loadedIds = [];   // cycle again
+  }
+  loading = false; observe();
+}
+
+const io = new IntersectionObserver(es => es.forEach(e => {
+  if (!e.isIntersecting) return;
+  const sec = e.target, c = sec._card;
+  if (sec._done && !sec._paid) { sec._paid = true; bump(15); }
+  current = +sec.dataset.id || null;
+  const L = (c && c.lesson) || sec._lesson;
+  if (L) $('#cur').textContent = `L${L.order} · ${L.title}`;
+  // teach cards count as "read" once you land on them
+  if (c && c.kind === 'concept' && c.lesson && mode === 'learn' && !sec._read) {
+    sec._read = true; api('/api/review/', { card_id: c.id, correct: true }); bump(2);
+  }
+  const slides = [...feed.children];
+  if (slides.indexOf(sec) >= slides.length - 3) loadMore();
+}), { root: feed, threshold: .6 });
+function observe() { feed.querySelectorAll('section:not([data-o])').forEach(s => { s.dataset.o = 1; io.observe(s); }); }
+
+function setMode(m, startLesson = null) {
+  mode = m; nextLesson = startLesson; localStorage.setItem('mode', m);
+  $('#mLearn').classList.toggle('on', m === 'learn'); $('#mReview').classList.toggle('on', m === 'review');
+  feed.innerHTML = ''; loadedIds = []; slideCount = 0; finishedShown = false; loading = false;
+  loadMore();
+}
+$('#mLearn').onclick = () => mode !== 'learn' && setMode('learn');
+$('#up').onclick = () => feed.scrollBy({ top: -innerHeight, behavior: 'smooth' });
+$('#down').onclick = () => feed.scrollBy({ top: innerHeight, behavior: 'smooth' });
+
+/* ---------- outline / progress ---------- */
+async function openOutline() {
+  closeAll();
+  const d = await (await api('/api/outline/')).json();
+  const pct = d.total_cards ? Math.round(d.done_cards / d.total_cards * 100) : 0;
+  $('#opct').textContent = pct + '%'; $('#ometer').style.width = pct + '%';
+  $('#osub').textContent = `${d.done_cards}/${d.total_cards} cards · quiz mastered ${d.quiz_right}/${d.quiz_total}`;
+  const list = $('#olist'); list.textContent = '';
+  d.lessons.forEach(l => {
+    const b = el('button', 'lrow' + (l.order === d.resume ? ' cur' : ''));
+    const t = el('div', 't'); t.append(el('span', null, `${l.complete ? '✅' : l.order === d.resume ? '▶️' : '⚪'} ${l.order}. ${l.title}`),
+      el('span', null, `${l.done}/${l.total}`));
+    const sub = el('div', 's', l.complete ? `Quiz ${l.quiz_right}/${l.quiz_total} mastered · tap to revisit`
+                  : l.done ? 'In progress · tap to continue' : 'Not started');
+    const m = el('div', 'meter'); const i = el('i'); i.style.width = (l.total ? l.done / l.total * 100 : 0) + '%'; m.append(i);
+    b.append(t, sub, m);
+    b.onclick = () => { closeAll(); setMode('learn', l.order); };
+    list.append(b);
+  });
+  $('#outlineDrawer').classList.add('open');
+}
+$('#outBtn').onclick = openOutline;
+$('#mReview').onclick = () => mode !== 'review' && setMode('review');
+
+/* ---------- drawers ---------- */
+function closeAll() { document.querySelectorAll('.drawer').forEach(d => d.classList.remove('open')); }
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = closeAll);
+$('#addBtn').onclick = () => { closeAll(); $('#addDrawer').classList.add('open'); $('#topic').focus(); };
+
+let askCard = null;
+function openAsk(c) {
+  closeAll(); askCard = c; $('#askTitle').textContent = 'Ask about: ' + c.title;
+  $('#answer').textContent = 'Ask anything about this card.'; $('#q').value = '';
+  $('#askDrawer').classList.add('open'); $('#q').focus();
+}
+$('#askGo').onclick = async () => {
+  const q = $('#q').value.trim(); if (!q || !askCard) return;
+  const out = $('#answer'); out.textContent = 'Thinking…'; $('#askGo').disabled = true;
+  try {
+    const r = await api('/api/ask/', { card_id: askCard.id, question: q });
+    if (!r.ok) { out.textContent = await r.text(); return; }
+    const reader = r.body.getReader(), dec = new TextDecoder(); let first = true;
+    for (;;) { const { done, value } = await reader.read(); if (done) break;
+      if (first) { out.textContent = ''; first = false; }
+      out.textContent += dec.decode(value, { stream:true }); out.scrollTop = out.scrollHeight; }
+  } catch (e) { out.textContent = 'Request failed: ' + e; }
+  $('#askGo').disabled = false;
+};
+$('#q').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('#askGo').click(); });
+
+$('#genGo').onclick = async () => {
+  const topic = $('#topic').value.trim(); if (!topic) return;
+  const msg = $('#genMsg'); msg.textContent = 'Generating…'; $('#genGo').disabled = true;
+  try {
+    const r = await api('/api/generate/', { topic, deck: $('#deckName').value.trim() });
+    const d = await r.json();
+    if (!r.ok) msg.textContent = d.error || 'Failed';
+    else {
+      msg.textContent = `Added ${d.created} cards ✓ (they also show up in Review)`; $('#topic').value = '';
+      d.cards.reverse().forEach(c => { loadedIds.push(c.id); const s = buildSlide(c);
+        const cur = feed.querySelector(`section[data-id="${current}"]`);
+        (cur && cur.nextSibling) ? feed.insertBefore(s, cur.nextSibling) : feed.append(s); slideCount++; });
+      observe();
+    }
+  } catch (e) { msg.textContent = 'Request failed: ' + e; }
+  $('#genGo').disabled = false;
+};
+
+/* ---------- keyboard (laptop) ---------- */
+document.addEventListener('keydown', e => {
+  if (/INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  const k = e.key;
+  if (k === 'ArrowDown' || k === 'j' || k === ' ') { e.preventDefault(); feed.scrollBy({ top: innerHeight, behavior:'smooth' }); }
+  if (k === 'ArrowUp' || k === 'k') { e.preventDefault(); feed.scrollBy({ top: -innerHeight, behavior:'smooth' }); }
+  if (k === 'Escape') closeAll();
+});
+
+renderP(); setMode(mode);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
+</script>
+</body>
+</html>
